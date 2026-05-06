@@ -1,0 +1,41 @@
+# VCS
+.git/
+.gitignore
+.github/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Tests (not needed in runtime image)
+tests/
+docs/
+grafana/
+deploy/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local env
+.env
+.env.*
+local-values.yaml
+
+# Build artefacts
+build/
+dist/
+*.egg-info/
+
+# CI metadata
+.pre-commit-config.yaml
+ruff.toml
+mypy.ini

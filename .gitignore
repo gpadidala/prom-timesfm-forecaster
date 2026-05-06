@@ -1,0 +1,90 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual envs
+.venv/
+venv/
+env/
+ENV/
+
+# uv
+.uv-cache/
+
+# Tests / coverage
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage.xml
+*.cover
+.hypothesis/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+local-values.yaml
+
+# Model artefacts (must be baked into image, not committed)
+models/
+*.ckpt
+*.safetensors
+*.bin
+*.pt
+*.pth
+
+# Helm
+deploy/helm/*/charts/
+deploy/helm/*/Chart.lock
+*.tgz
+
+# Docker
+.docker/
+
+# Logs
+*.log
+logs/
+
+# Profiling
+*.prof
+*.pprof
+
+# Local docker-compose state
+.compose/
