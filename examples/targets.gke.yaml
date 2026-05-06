@@ -1,0 +1,25 @@
+# GKE-flavoured targets: assumes Google Managed Prometheus / Cloud Monitoring
+# with cluster/location labels.
+
+targets:
+  - name: gke_pod_cpu_throttling
+    promql: |
+      sum by (cluster, location, namespace) (
+        rate(container_cpu_cfs_throttled_periods_total[5m])
+        /
+        clamp_min(rate(container_cpu_cfs_periods_total[5m]), 1)
+      )
+    by: [cluster, location, namespace]
+    context: 1d
+    step: 60s
+    horizon: 60
+
+  - name: gke_node_disk_io_saturation
+    promql: |
+      avg by (cluster, location, instance) (
+        rate(node_disk_io_time_seconds_total[5m])
+      )
+    by: [cluster, location, instance]
+    context: 1d
+    step: 60s
+    horizon: 120   # 2h ahead

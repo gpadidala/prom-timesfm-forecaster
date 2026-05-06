@@ -1,0 +1,43 @@
+# Default forecast targets — copy and customise per environment.
+#
+# Each target produces five Prometheus metric families per spec §10:
+#
+#     <name>_forecast{forecast_offset_s, ...}
+#     <name>_forecast_p10{...}
+#     <name>_forecast_p50{...}
+#     <name>_forecast_p90{...}
+#     <name>_forecast_generated_timestamp_seconds{...}
+#
+# Cardinality math: n_series_per_target * (horizon + 1) gauges. Watch the
+# union across targets when sizing Pushgateway memory.
+
+targets:
+  - name: cluster_cpu_utilisation
+    promql: |
+      avg by (cluster) (
+        rate(node_cpu_seconds_total{mode!="idle"}[5m])
+      )
+    by: [cluster]
+    context: 1d         # 1d of history at 60s step -> 1440 points, well above min_context
+    step: 60s
+    horizon: 60         # 60 steps * 60s = 1h ahead
+
+  - name: api_qps
+    promql: |
+      sum by (service) (
+        rate(http_requests_total{job="api"}[5m])
+      )
+    by: [service]
+    context: 7d         # weekly seasonality
+    step: 5m
+    horizon: 12         # 12 * 5m = 1h ahead
+
+  - name: pod_memory_working_set_bytes
+    promql: |
+      sum by (namespace, pod) (
+        container_memory_working_set_bytes{container!="",container!="POD"}
+      )
+    by: [namespace, pod]
+    context: 1d
+    step: 60s
+    horizon: 240        # 4h ahead — capacity planning horizon

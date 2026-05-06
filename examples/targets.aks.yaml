@@ -1,0 +1,37 @@
+# AKS-flavoured targets: assumes Mimir behind the Azure Monitor managed Prometheus
+# remote-write endpoint, with cluster/region/environment labels populated by the
+# Azure Monitor agent.
+
+targets:
+  - name: aks_node_cpu
+    promql: |
+      avg by (cluster, region) (
+        rate(node_cpu_seconds_total{mode!="idle"}[5m])
+      )
+    by: [cluster, region]
+    context: 1d
+    step: 60s
+    horizon: 60
+
+  - name: aks_node_memory_pressure
+    promql: |
+      avg by (cluster, region, node) (
+        1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+      )
+    by: [cluster, region, node]
+    context: 1d
+    step: 60s
+    horizon: 60
+
+  - name: ingress_p99_latency_seconds
+    promql: |
+      histogram_quantile(
+        0.99,
+        sum by (cluster, le) (
+          rate(nginx_ingress_controller_request_duration_seconds_bucket[5m])
+        )
+      )
+    by: [cluster]
+    context: 7d
+    step: 5m
+    horizon: 24    # 2h ahead
