@@ -1,0 +1,103 @@
+{{- if .Values.worker.enabled -}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "prom-timesfm.fullname" . }}-worker
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "prom-timesfm.workerLabels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.worker.schedule | quote }}
+  successfulJobsHistoryLimit: {{ .Values.worker.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.worker.failedJobsHistoryLimit }}
+  concurrencyPolicy: {{ .Values.worker.concurrencyPolicy }}
+  startingDeadlineSeconds: {{ .Values.worker.startingDeadlineSeconds }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.worker.backoffLimit }}
+      activeDeadlineSeconds: {{ .Values.worker.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "prom-timesfm.workerSelectorLabels" . | nindent 12 }}
+            {{- if and (eq .Values.cloud.provider "aks") .Values.cloud.workloadIdentity.enabled }}
+            azure.workload.identity/use: "true"
+            {{- end }}
+          annotations:
+            {{- with .Values.worker.podAnnotations }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        spec:
+          restartPolicy: OnFailure
+          serviceAccountName: {{ include "prom-timesfm.serviceAccountName" . }}
+          {{- if .Values.worker.gpu.enabled }}
+          {{- with .Values.worker.gpu.runtimeClassName }}
+          runtimeClassName: {{ . }}
+          {{- end }}
+          {{- end }}
+          {{- with .Values.image.pullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: worker
+              image: {{ include "prom-timesfm.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args:
+                - worker
+                - --targets
+                - /app/targets.yaml
+              env:
+                {{- include "prom-timesfm.commonEnv" . | nindent 16 }}
+              envFrom:
+                {{- if .Values.prometheus.auth.secretRef }}
+                - secretRef:
+                    name: {{ .Values.prometheus.auth.secretRef }}
+                {{- end }}
+                {{- if .Values.pushgateway.auth.secretRef }}
+                - secretRef:
+                    name: {{ .Values.pushgateway.auth.secretRef }}
+                {{- end }}
+              resources:
+                {{- toYaml .Values.worker.resources | nindent 16 }}
+              securityContext:
+                {{- toYaml .Values.containerSecurityContext | nindent 16 }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                - name: targets
+                  mountPath: /app/targets.yaml
+                  subPath: targets.yaml
+                {{- with .Values.extraVolumeMounts }}
+                {{- toYaml . | nindent 16 }}
+                {{- end }}
+          volumes:
+            - name: tmp
+              emptyDir: {}
+            - name: targets
+              configMap:
+                name: {{ include "prom-timesfm.targetsConfigMap" . }}
+            {{- with .Values.extraVolumes }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.worker.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.worker.gpu.enabled }}
+          {{- with .Values.worker.gpu.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- end }}
+          {{- with .Values.worker.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.worker.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end -}}

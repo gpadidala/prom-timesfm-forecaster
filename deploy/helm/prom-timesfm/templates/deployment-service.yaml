@@ -1,0 +1,113 @@
+{{- if .Values.service.enabled -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "prom-timesfm.fullname" . }}-service
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "prom-timesfm.serviceLabels" . | nindent 4 }}
+spec:
+  {{- /* Replicas are managed by KEDA when keda.enabled=true; bootstrap with .Values.service.replicas otherwise. */}}
+  {{- if not .Values.keda.enabled }}
+  replicas: {{ .Values.service.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "prom-timesfm.serviceSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "prom-timesfm.serviceSelectorLabels" . | nindent 8 }}
+        {{- if and (eq .Values.cloud.provider "aks") .Values.cloud.workloadIdentity.enabled }}
+        azure.workload.identity/use: "true"
+        {{- end }}
+      annotations:
+        {{- with .Values.service.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.service.port | quote }}
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: {{ include "prom-timesfm.serviceAccountName" . }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: forecaster
+          image: {{ include "prom-timesfm.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - serve
+            - --host
+            - 0.0.0.0
+            - --port
+            - {{ .Values.service.port | quote }}
+          env:
+            {{- include "prom-timesfm.commonEnv" . | nindent 12 }}
+          envFrom:
+            {{- if .Values.prometheus.auth.secretRef }}
+            - secretRef:
+                name: {{ .Values.prometheus.auth.secretRef }}
+            {{- end }}
+            {{- if .Values.pushgateway.auth.secretRef }}
+            - secretRef:
+                name: {{ .Values.pushgateway.auth.secretRef }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60       # generous: cold model load can be slow
+          resources:
+            {{- toYaml .Values.service.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: targets
+              mountPath: /app/targets.yaml
+              subPath: targets.yaml
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: targets
+          configMap:
+            name: {{ include "prom-timesfm.targetsConfigMap" . }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.service.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.service.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.service.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end -}}

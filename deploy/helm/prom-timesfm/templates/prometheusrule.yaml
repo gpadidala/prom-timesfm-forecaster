@@ -1,0 +1,61 @@
+{{- /*
+PrometheusRule per spec §15. Rule expressions are intentionally generic — the
+caller can override per-target via values.observability.prometheusRule.extra.
+Phase 10 will refine these once the predictive-alert UX lands.
+*/ -}}
+{{- if .Values.observability.prometheusRule.enabled -}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "prom-timesfm.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "prom-timesfm.labels" . | nindent 4 }}
+    {{- with .Values.observability.prometheusRule.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: forecaster.health
+      rules:
+        - alert: ForecasterStale
+          expr: |
+            time() - forecaster_target_last_success_timestamp_seconds
+              > {{ .Values.observability.prometheusRule.rules.forecasterStaleSeconds }}
+          for: 5m
+          labels:
+            severity: warning
+            component: forecaster
+          annotations:
+            summary: "Forecast for {{ "{{ $labels.target }}" }} is stale"
+            description: |
+              No successful forecast push for target {{ "{{ $labels.target }}" }} in over
+              {{ .Values.observability.prometheusRule.rules.forecasterStaleSeconds }} seconds.
+            runbook_url: https://github.com/gpadidala/prom-timesfm-forecaster/blob/main/docs/runbooks/forecast-stale.md
+
+        - alert: ForecasterHighErrorRate
+          expr: |
+            rate(forecaster_inference_errors_total[10m])
+              > {{ .Values.observability.prometheusRule.rules.highErrorRate }}
+          for: 10m
+          labels:
+            severity: critical
+            component: forecaster
+          annotations:
+            summary: "High forecast error rate"
+            description: "Inference errors > {{ .Values.observability.prometheusRule.rules.highErrorRate }}/s for 10m."
+            runbook_url: https://github.com/gpadidala/prom-timesfm-forecaster/blob/main/docs/runbooks/high-mape.md
+
+        - alert: ForecasterPodOOMRisk
+          expr: |
+            container_memory_working_set_bytes{pod=~".*forecaster.*"}
+              / container_spec_memory_limit_bytes{pod=~".*forecaster.*"} > 0.85
+          for: 10m
+          labels:
+            severity: warning
+            component: forecaster
+          annotations:
+            summary: "Forecaster pod approaching memory limit"
+            description: "{{ "{{ $labels.pod }}" }} working set > 85% of limit for 10m."
+            runbook_url: https://github.com/gpadidala/prom-timesfm-forecaster/blob/main/docs/runbooks/pod-oom.md
+{{- end -}}

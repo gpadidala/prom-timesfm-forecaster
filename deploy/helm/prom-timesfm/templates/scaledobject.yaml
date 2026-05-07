@@ -1,0 +1,20 @@
+{{- if and .Values.service.enabled .Values.keda.enabled -}}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "prom-timesfm.fullname" . }}-service
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "prom-timesfm.serviceLabels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ include "prom-timesfm.fullname" . }}-service
+    kind: Deployment
+    apiVersion: apps/v1
+  minReplicaCount: {{ .Values.keda.minReplicas }}
+  maxReplicaCount: {{ .Values.keda.maxReplicas }}
+  cooldownPeriod: {{ .Values.keda.cooldownPeriod }}
+  pollingInterval: {{ .Values.keda.pollingInterval }}
+  triggers:
+    {{- toYaml .Values.keda.triggers | nindent 4 }}
+{{- end -}}

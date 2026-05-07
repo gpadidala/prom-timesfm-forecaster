@@ -1,0 +1,14 @@
+{{- if and .Values.service.enabled .Values.service.podDisruptionBudget.enabled -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "prom-timesfm.fullname" . }}-service
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "prom-timesfm.serviceLabels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.service.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "prom-timesfm.serviceSelectorLabels" . | nindent 6 }}
+{{- end -}}

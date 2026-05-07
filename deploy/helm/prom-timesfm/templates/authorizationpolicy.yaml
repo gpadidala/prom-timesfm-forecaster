@@ -1,0 +1,30 @@
+{{- if and .Values.istio.enabled .Values.istio.authorizationPolicy.enabled -}}
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ include "prom-timesfm.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "prom-timesfm.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "prom-timesfm.serviceSelectorLabels" . | nindent 6 }}
+  action: ALLOW
+  rules:
+    # Healthz/readyz/metrics — open from anywhere in the mesh.
+    - to:
+        - operation:
+            paths: ["/healthz", "/readyz", "/metrics"]
+    # Forecast + MCP endpoints — restricted to declared caller namespaces.
+    - from:
+        - source:
+            namespaces:
+              {{- range .Values.istio.authorizationPolicy.allowedNamespaces }}
+              - {{ . | quote }}
+              {{- end }}
+      to:
+        - operation:
+            methods: ["GET", "POST"]
+            paths: ["/v1/*", "/mcp/*"]
+{{- end -}}

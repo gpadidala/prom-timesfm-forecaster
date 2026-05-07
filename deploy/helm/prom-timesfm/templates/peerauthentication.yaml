@@ -1,0 +1,15 @@
+{{- if .Values.istio.enabled -}}
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: {{ include "prom-timesfm.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "prom-timesfm.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "prom-timesfm.selectorLabels" . | nindent 6 }}
+  mtls:
+    mode: {{ .Values.istio.mtls }}
+{{- end -}}

@@ -1,0 +1,16 @@
+{{- /*
+Inline targets ConfigMap. Skipped if .Values.targets.configMap is set, so
+external GitOps systems can own the targets independently of the chart.
+*/ -}}
+{{- if not .Values.targets.configMap -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "prom-timesfm.targetsConfigMap" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "prom-timesfm.labels" . | nindent 4 }}
+data:
+  targets.yaml: |
+    {{- toYaml .Values.targets.data | nindent 4 }}
+{{- end -}}

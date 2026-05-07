@@ -1,0 +1,26 @@
+apiVersion: v2
+name: prom-timesfm
+description: |
+  Prometheus + TimesFM 2.5 forecasting platform for predictive SRE.
+  Pulls metrics, runs zero-shot probabilistic forecasts, emits forecast
+  metrics back into Prometheus, alerts on band breaches.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.28.0-0"
+keywords:
+  - prometheus
+  - timesfm
+  - forecasting
+  - sre
+  - kubernetes
+  - grafana
+home: https://github.com/gpadidala/prom-timesfm-forecaster
+sources:
+  - https://github.com/gpadidala/prom-timesfm-forecaster
+maintainers:
+  - name: gpadidala
+icon: https://raw.githubusercontent.com/gpadidala/prom-timesfm-forecaster/main/docs/images/icon.png
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/category: monitoring-logging

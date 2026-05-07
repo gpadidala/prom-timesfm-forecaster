@@ -1,0 +1,58 @@
+# AKS-specific overrides.
+#
+# Required overrides at install time:
+#   --set cloud.workloadIdentity.clientId=$AZURE_CLIENT_ID
+#   --set prometheus.url=http://mimir-query-frontend.mimir:8080/prometheus
+#   --set pushgateway.url=pushgateway.observability:9091
+#   --set keda.triggers[0].metadata.serverAddress=http://prometheus.monitoring:9090
+
+cloud:
+  provider: aks
+  workloadIdentity:
+    enabled: true
+    # clientId set per-cluster via --set or a secrets manager.
+
+# AKS-typical pod sizing — premium nodes have plenty of memory.
+worker:
+  resources:
+    requests:
+      cpu: "2"
+      memory: "10Gi"
+    limits:
+      cpu: "4"
+      memory: "20Gi"
+  nodeSelector:
+    kubernetes.io/os: linux
+  # Forecasting is bursty; the worker tolerates spot/preemptible capacity.
+  tolerations:
+    - key: kubernetes.azure.com/scalesetpriority
+      operator: Equal
+      value: spot
+      effect: NoSchedule
+
+service:
+  resources:
+    requests:
+      cpu: "1"
+      memory: "8Gi"
+    limits:
+      cpu: "2"
+      memory: "16Gi"
+
+# AKS-managed Prometheus exposes a per-cluster URL via the AMA-managed
+# query endpoint. Override per environment.
+prometheus:
+  tenant:
+    header: X-Scope-OrgID
+
+# Istio mTLS strict by default — change only with security review.
+istio:
+  enabled: true
+  mtls: STRICT
+
+observability:
+  tracing:
+    # Tempo on AKS is typically reached via the cluster-local OTel collector.
+    otlpEndpoint: opentelemetry-collector.observability:4317
+  pyroscope:
+    serverAddress: pyroscope.observability:4040
