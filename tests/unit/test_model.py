@@ -99,9 +99,7 @@ class _FakeTimesFMModel:
     def compile(self, cfg: _FakeForecastConfig) -> None:
         self.compiled_with = cfg
 
-    def forecast(
-        self, *, horizon: int, inputs: list[np.ndarray]
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def forecast(self, *, horizon: int, inputs: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         self.forecast_calls.append((horizon, len(inputs)))
         n = len(inputs)
         last = np.array([float(arr[-1]) for arr in inputs], dtype=np.float32)

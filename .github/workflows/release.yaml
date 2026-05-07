@@ -1,0 +1,85 @@
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+  pages: write
+  id-token: write
+
+jobs:
+  helm-release:
+    name: package and publish helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4.2.0
+        with:
+          version: v3.16.4
+
+      - name: Sync chart version with tag
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          sed -i "s/^version:.*/version: ${TAG}/" deploy/helm/prom-timesfm/Chart.yaml
+          sed -i "s/^appVersion:.*/appVersion: \"${TAG}\"/" deploy/helm/prom-timesfm/Chart.yaml
+
+      - name: Run chart-releaser
+        uses: helm/chart-releaser-action@v1.6.0
+        with:
+          charts_dir: deploy/helm
+          config: .github/cr.yaml
+        env:
+          CR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  github-release:
+    name: github release with sbom + manifest
+    needs: helm-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4.2.0
+        with:
+          version: v3.16.4
+
+      - name: Render manifests for the release
+        run: |
+          mkdir -p release
+          helm template prom-timesfm deploy/helm/prom-timesfm \
+            -f deploy/helm/prom-timesfm/values-aks.yaml \
+            --set prometheus.url=PLACEHOLDER \
+            --set pushgateway.url=PLACEHOLDER \
+            --set cloud.workloadIdentity.clientId=PLACEHOLDER \
+            > release/manifests-aks.yaml
+          helm template prom-timesfm deploy/helm/prom-timesfm \
+            -f deploy/helm/prom-timesfm/values-gke.yaml \
+            --set prometheus.url=PLACEHOLDER \
+            --set pushgateway.url=PLACEHOLDER \
+            > release/manifests-gke.yaml
+          helm template prom-timesfm deploy/helm/prom-timesfm \
+            -f deploy/helm/prom-timesfm/values-eks.yaml \
+            --set prometheus.url=PLACEHOLDER \
+            --set pushgateway.url=PLACEHOLDER \
+            > release/manifests-eks.yaml
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/*.yaml
+          generate_release_notes: true

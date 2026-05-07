@@ -1,0 +1,76 @@
+name: helm-lint
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "deploy/helm/**"
+      - ".github/workflows/helm-lint.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/helm/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: helm-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: helm lint + chart-testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4.2.0
+        with:
+          version: v3.16.4
+
+      - name: Install chart-testing
+        uses: helm/chart-testing-action@v2.6.1
+
+      - name: Lint base values
+        run: helm lint deploy/helm/prom-timesfm
+
+      - name: Lint AKS values
+        run: |
+          helm lint deploy/helm/prom-timesfm \
+            -f deploy/helm/prom-timesfm/values-aks.yaml \
+            --set prometheus.url=http://test:9090 \
+            --set pushgateway.url=test:9091 \
+            --set cloud.workloadIdentity.clientId=00000000-0000-0000-0000-000000000000
+
+      - name: Lint GKE values
+        run: |
+          helm lint deploy/helm/prom-timesfm \
+            -f deploy/helm/prom-timesfm/values-gke.yaml \
+            --set prometheus.url=http://test:9090 \
+            --set pushgateway.url=test:9091
+
+      - name: Lint EKS values
+        run: |
+          helm lint deploy/helm/prom-timesfm \
+            -f deploy/helm/prom-timesfm/values-eks.yaml \
+            --set prometheus.url=http://test:9090 \
+            --set pushgateway.url=test:9091
+
+      - name: Render templates (AKS)
+        run: |
+          helm template prom-timesfm-test deploy/helm/prom-timesfm \
+            -f deploy/helm/prom-timesfm/values-aks.yaml \
+            --set prometheus.url=http://test:9090 \
+            --set pushgateway.url=test:9091 \
+            --set cloud.workloadIdentity.clientId=00000000-0000-0000-0000-000000000000 \
+            --validate=false > /tmp/aks.yaml
+          test $(grep -c '^kind:' /tmp/aks.yaml) -ge 10
+
+      - name: chart-testing lint (PR mode)
+        if: github.event_name == 'pull_request'
+        run: ct lint --target-branch main --chart-dirs deploy/helm

@@ -128,8 +128,11 @@ class BatchWorker:
             out.ok = True
             logger.info(
                 "target %s ok: in=%d out=%d samples=%d horizon=%d",
-                target.name, out.n_series_in, out.n_series_out,
-                out.samples_written, target.horizon,
+                target.name,
+                out.n_series_in,
+                out.n_series_out,
+                out.samples_written,
+                target.horizon,
             )
         except CollectorError as e:
             out.error = f"collector: {e}"

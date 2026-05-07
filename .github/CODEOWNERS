@@ -1,0 +1,9 @@
+# CODEOWNERS — see https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-security/customizing-your-repository/about-code-owners
+
+* @gpadidala
+
+# Hard-rule areas — require explicit approval to touch.
+/Dockerfile               @gpadidala
+/deploy/helm/             @gpadidala
+/src/prom_timesfm/model.py @gpadidala
+/.github/workflows/       @gpadidala

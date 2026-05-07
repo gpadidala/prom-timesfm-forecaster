@@ -59,9 +59,7 @@ def make_grid(start: int, end: int, step_seconds: int) -> np.ndarray:
     if end < start:
         raise ValueError(f"end ({end}) precedes start ({start})")
     if (end - start) % step_seconds != 0:
-        raise ValueError(
-            f"end-start ({end - start}) is not a multiple of step ({step_seconds})"
-        )
+        raise ValueError(f"end-start ({end - start}) is not a multiple of step ({step_seconds})")
     return np.arange(start, end + 1, step_seconds, dtype=np.int64)
 
 

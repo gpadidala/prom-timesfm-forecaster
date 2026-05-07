@@ -91,7 +91,7 @@ def test_v1_forecast_happy_path(app_with_data: Any) -> None:
         r = c.post(
             "/v1/forecast",
             json={
-                "promql": "rate(http_requests_total{service=\"api\"}[5m])",
+                "promql": 'rate(http_requests_total{service="api"}[5m])',
                 "by": ["service", "pod"],
                 "context_seconds": 18_000,
                 "step_seconds": 60,

@@ -1,0 +1,13 @@
+# Configuration for chart-releaser-action.
+# Publishes packaged charts as GitHub Releases and updates the gh-pages
+# index.yaml so the chart can be installed via:
+#
+#   helm repo add prom-timesfm https://gpadidala.github.io/prom-timesfm-forecaster
+#   helm repo update
+#   helm install prom-timesfm prom-timesfm/prom-timesfm -n forecaster --create-namespace
+
+owner: gpadidala
+git-repo: prom-timesfm-forecaster
+charts-repo-url: https://gpadidala.github.io/prom-timesfm-forecaster
+generate-release-notes: true
+release-name-template: "chart-{{ .Name }}-{{ .Version }}"

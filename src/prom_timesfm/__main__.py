@@ -71,7 +71,9 @@ def main(argv: list[str] | None = None) -> int:
         report = BatchWorker(settings).run(targets)
         logging.info(
             "worker complete: ok=%d failed=%d total=%d elapsed=%.2fs",
-            report.targets_ok, report.targets_failed, report.targets_total,
+            report.targets_ok,
+            report.targets_failed,
+            report.targets_total,
             report.elapsed_seconds,
         )
         return min(report.targets_failed, 64)

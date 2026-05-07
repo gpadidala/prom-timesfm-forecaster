@@ -101,9 +101,7 @@ async def test_bearer_auth_header_set(target: ForecastTarget) -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         captured["auth"] = request.headers.get("authorization", "")
-        return httpx.Response(
-            200, json=_matrix_payload([(1_700_000_120, 1.0)], {"a": "b"})
-        )
+        return httpx.Response(200, json=_matrix_payload([(1_700_000_120, 1.0)], {"a": "b"}))
 
     cfg = PrometheusConfig(
         url="http://prom.test:9090",
@@ -129,9 +127,7 @@ async def test_tenant_header_propagated(target: ForecastTarget) -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         captured["tenant"] = request.headers.get("x-scope-orgid", "")
-        return httpx.Response(
-            200, json=_matrix_payload([(1_700_000_120, 1.0)], {"a": "b"})
-        )
+        return httpx.Response(200, json=_matrix_payload([(1_700_000_120, 1.0)], {"a": "b"}))
 
     cfg = PrometheusConfig(
         url="http://prom.test:9090",

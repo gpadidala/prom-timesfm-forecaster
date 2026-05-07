@@ -64,7 +64,9 @@ class TestSeriesId:
 
 class TestFilterExternalLabels:
     def test_drops_reserved(self) -> None:
-        out = filter_external_labels({"service": "api", "__name__": "x", "job": "y", "forecaster": "z"})
+        out = filter_external_labels(
+            {"service": "api", "__name__": "x", "job": "y", "forecaster": "z"}
+        )
         assert out == {"service": "api"}
 
     def test_drops_invalid_names(self) -> None:

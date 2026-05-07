@@ -44,7 +44,7 @@ class TestForecastTarget:
     def test_minimal_valid(self) -> None:
         t = ForecastTarget(
             name="cpu",
-            promql='avg(rate(node_cpu_seconds_total[5m])) by (instance)',
+            promql="avg(rate(node_cpu_seconds_total[5m])) by (instance)",
         )
         assert t.context == 86_400
         assert t.step == 60

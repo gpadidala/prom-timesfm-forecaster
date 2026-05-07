@@ -53,11 +53,7 @@ def filter_external_labels(labels: Mapping[str, str]) -> dict[str, str]:
     The writer adds the ``forecaster`` and ``job`` labels itself; collector
     output should not pre-emit them. Returns a fresh dict.
     """
-    return {
-        k: v
-        for k, v in labels.items()
-        if k not in _RESERVED_LABELS and is_valid_label_name(k)
-    }
+    return {k: v for k, v in labels.items() if k not in _RESERVED_LABELS and is_valid_label_name(k)}
 
 
 def _escape_value(value: str) -> str:

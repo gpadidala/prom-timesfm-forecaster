@@ -119,7 +119,11 @@ class PushgatewayWriter:
             raise WriterError(f"pushgateway push failed for {target_name!r}: {e}") from e
         logger.info(
             "pushed %d samples to %s job=%s series=%d horizon=%d",
-            samples, self._cfg.url, job, result.n_series, result.horizon,
+            samples,
+            self._cfg.url,
+            job,
+            result.n_series,
+            result.horizon,
         )
         return samples
 
@@ -151,7 +155,13 @@ def _make_auth_handler(cfg: PushgatewayConfig) -> _HandlerCallable | None:
             data: bytes,
         ) -> object:
             return basic_auth_handler(
-                url, method, timeout, headers, data, username, password,
+                url,
+                method,
+                timeout,
+                headers,
+                data,
+                username,
+                password,
             )
 
         return handler

@@ -76,9 +76,7 @@ async def healthz(request: Request) -> HealthResponse:
 
 
 @router.get("/readyz", response_model=HealthResponse, tags=["health"])
-async def readyz(
-    request: Request, ready: Annotated[bool, Depends(get_ready)]
-) -> HealthResponse:
+async def readyz(request: Request, ready: Annotated[bool, Depends(get_ready)]) -> HealthResponse:
     """Readiness — 200 only after model warm-up completes."""
     if not ready:
         raise HTTPException(503, detail="not ready: model warm-up incomplete")
@@ -124,9 +122,7 @@ async def forecast_batch(
         except HTTPException as e:
             logger.warning("batch item %r failed: %s", item.name, e.detail)
             results[item.name] = ForecastResponse(
-                generated_at=__import__("datetime").datetime.now(
-                    tz=__import__("datetime").UTC
-                ),
+                generated_at=__import__("datetime").datetime.now(tz=__import__("datetime").UTC),
                 horizon_steps=item.horizon_steps,
                 step_seconds=item.step_seconds,
                 series=[],
@@ -177,9 +173,7 @@ async def _do_forecast(
     if not raw:
         raise HTTPException(404, detail="no series matched the query")
 
-    pre = Preprocessor(
-        PreprocessConfig(step_seconds=req.step_seconds, min_context=128)
-    )
+    pre = Preprocessor(PreprocessConfig(step_seconds=req.step_seconds, min_context=128))
     cleaned, report = pre.process(raw)
     if not cleaned:
         raise HTTPException(

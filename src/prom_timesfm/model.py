@@ -152,9 +152,7 @@ class TimesFMForecaster:
         if not series:
             raise ValueError("forecast() called with empty series list")
         if horizon < 1 or horizon > self._cfg.max_horizon:
-            raise ValueError(
-                f"horizon {horizon} out of range (1, {self._cfg.max_horizon}]"
-            )
+            raise ValueError(f"horizon {horizon} out of range (1, {self._cfg.max_horizon}]")
         model = self._ensure_loaded()
 
         inputs = [self._prepare_input(s) for s in series]

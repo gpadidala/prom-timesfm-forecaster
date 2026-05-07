@@ -29,7 +29,9 @@ def test_drops_too_short_series() -> None:
 
 def test_drops_too_sparse_series() -> None:
     p = Preprocessor(
-        PreprocessConfig(step_seconds=60, min_context=128, max_missing_ratio=0.10, ffill_max_steps=0)
+        PreprocessConfig(
+            step_seconds=60, min_context=128, max_missing_ratio=0.10, ffill_max_steps=0
+        )
     )
     s = make_series(n_points=512, step_seconds=60, seed=1)
     # Inject 50% NaN.
@@ -43,7 +45,9 @@ def test_drops_too_sparse_series() -> None:
 
 def test_ffill_recovers_short_gaps() -> None:
     p = Preprocessor(
-        PreprocessConfig(step_seconds=60, min_context=128, max_missing_ratio=0.10, ffill_max_steps=5)
+        PreprocessConfig(
+            step_seconds=60, min_context=128, max_missing_ratio=0.10, ffill_max_steps=5
+        )
     )
     s = make_series(n_points=512, step_seconds=60, seed=1)
     vals = s.values.copy()
@@ -68,7 +72,9 @@ def test_resample_to_coarser_step_collapses_points() -> None:
 
 def test_inf_values_treated_as_missing() -> None:
     p = Preprocessor(
-        PreprocessConfig(step_seconds=60, min_context=128, max_missing_ratio=0.10, ffill_max_steps=5)
+        PreprocessConfig(
+            step_seconds=60, min_context=128, max_missing_ratio=0.10, ffill_max_steps=5
+        )
     )
     s = make_series(n_points=512, step_seconds=60, seed=1)
     vals = s.values.copy()

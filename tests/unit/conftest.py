@@ -69,7 +69,9 @@ class FakeForecaster:
         # Build a quantile cube where index 0=mean and 1..9 are p10..p90.
         quantiles = np.zeros((n, horizon, 10), dtype=np.float32)
         quantiles[:, :, 0] = point  # mean
-        for i, factor in enumerate([-0.10, -0.08, -0.05, -0.02, 0.0, 0.02, 0.05, 0.08, 0.10], start=1):
+        for i, factor in enumerate(
+            [-0.10, -0.08, -0.05, -0.02, 0.0, 0.02, 0.05, 0.08, 0.10], start=1
+        ):
             quantiles[:, :, i] = point * (1.0 + factor)
         return ForecastResult(
             point=point,
@@ -88,10 +90,7 @@ def fake_forecaster() -> FakeForecaster:
 
 @pytest.fixture
 def sample_series() -> list[Series]:
-    return [
-        make_series(labels={"service": "api", "pod": f"api-{i}"}, seed=i)
-        for i in range(3)
-    ]
+    return [make_series(labels={"service": "api", "pod": f"api-{i}"}, seed=i) for i in range(3)]
 
 
 @pytest.fixture

@@ -51,9 +51,7 @@ class Series:
         if self.values.dtype != np.float32:
             self.values = self.values.astype(np.float32)
         if self.timestamps.shape != self.values.shape:
-            raise ValueError(
-                f"timestamps {self.timestamps.shape} != values {self.values.shape}"
-            )
+            raise ValueError(f"timestamps {self.timestamps.shape} != values {self.values.shape}")
         self.labels = sort_labels(self.labels)
 
     @property
@@ -205,9 +203,7 @@ def _parse_matrix(data: dict[str, Any]) -> list[Series]:
     """Convert a ``data`` block of resultType=matrix into ``Series`` objects."""
     if data.get("resultType") != "matrix":
         # query_range always returns matrix; instant queries unsupported.
-        raise CollectorError(
-            f"expected resultType=matrix, got {data.get('resultType')!r}"
-        )
+        raise CollectorError(f"expected resultType=matrix, got {data.get('resultType')!r}")
     out: list[Series] = []
     for item in data.get("result", []):
         labels = filter_external_labels(item.get("metric", {}))
@@ -215,9 +211,7 @@ def _parse_matrix(data: dict[str, Any]) -> list[Series]:
         if not raw:
             continue
         ts = np.fromiter((int(p[0]) for p in raw), dtype=np.int64, count=len(raw))
-        vals = np.fromiter(
-            (_to_float(p[1]) for p in raw), dtype=np.float32, count=len(raw)
-        )
+        vals = np.fromiter((_to_float(p[1]) for p in raw), dtype=np.float32, count=len(raw))
         out.append(Series(labels=labels, timestamps=ts, values=vals))
     return out
 
