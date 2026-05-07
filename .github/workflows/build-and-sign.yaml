@@ -127,7 +127,7 @@ jobs:
 
       # ---------- Trivy gate ----------
       - name: Trivy scan (HIGH/CRITICAL = fail)
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           # PR builds: scan a local image via the build cache; main: scan the pushed image.
           image-ref: ${{ github.event_name == 'pull_request' && format('localhost/prom-timesfm:pr-{0}', github.event.number) || format('{0}/{1}@{2}', env.REGISTRY, env.IMAGE_NAME, steps.push.outputs.digest) }}
