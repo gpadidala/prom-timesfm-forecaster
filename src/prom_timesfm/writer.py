@@ -19,8 +19,10 @@ from collections.abc import Callable
 
 from prometheus_client import CollectorRegistry, Gauge, push_to_gateway
 
+from prom_timesfm import metrics as m
 from prom_timesfm.config import PushgatewayConfig
 from prom_timesfm.model import ForecastResult
+from prom_timesfm.tracing import tracer
 
 logger = logging.getLogger(__name__)
 
@@ -99,24 +101,29 @@ class PushgatewayWriter:
         }
         job = f"{self._cfg.job_prefix}_{target_name}"
         handler = _make_auth_handler(self._cfg)
-        try:
-            if handler is None:
-                self._push_fn(
-                    gateway=self._cfg.url,
-                    job=job,
-                    registry=registry,
-                    grouping_key=grouping_key,
-                )
-            else:
-                self._push_fn(
-                    gateway=self._cfg.url,
-                    job=job,
-                    registry=registry,
-                    grouping_key=grouping_key,
-                    handler=handler,
-                )
-        except Exception as e:
-            raise WriterError(f"pushgateway push failed for {target_name!r}: {e}") from e
+        with tracer.start_as_current_span("write") as span:
+            span.set_attribute("target", target_name)
+            span.set_attribute("samples", samples)
+            try:
+                if handler is None:
+                    self._push_fn(
+                        gateway=self._cfg.url,
+                        job=job,
+                        registry=registry,
+                        grouping_key=grouping_key,
+                    )
+                else:
+                    self._push_fn(
+                        gateway=self._cfg.url,
+                        job=job,
+                        registry=registry,
+                        grouping_key=grouping_key,
+                        handler=handler,
+                    )
+            except Exception as e:
+                m.pushgateway_pushes_total.labels(target=target_name, status="error").inc()
+                raise WriterError(f"pushgateway push failed for {target_name!r}: {e}") from e
+            m.pushgateway_pushes_total.labels(target=target_name, status="ok").inc()
         logger.info(
             "pushed %d samples to %s job=%s series=%d horizon=%d",
             samples,

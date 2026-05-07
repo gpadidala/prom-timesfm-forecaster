@@ -12,13 +12,15 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from starlette.middleware.base import BaseHTTPMiddleware
 
-from prom_timesfm import __version__
+from prom_timesfm import __version__, logging_setup, metrics as m, tracing
 from prom_timesfm.api.routes import router as api_router
 from prom_timesfm.collector import CollectorError, PromCollector
 from prom_timesfm.config import Settings, load_settings
@@ -42,6 +44,9 @@ def create_app(
     """
     if settings is None:
         settings = _load_settings_or_die()
+
+    logging_setup.configure(settings.log_level)
+    tracing.configure(settings.tracing)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -76,6 +81,7 @@ def create_app(
         ),
         lifespan=lifespan,
     )
+    app.add_middleware(_RedMetricsMiddleware)
 
     @app.exception_handler(CollectorError)
     async def _collector_error(_req: Request, exc: CollectorError) -> JSONResponse:
@@ -94,6 +100,30 @@ def create_app(
 
     app.include_router(api_router)
     return app
+
+
+class _RedMetricsMiddleware(BaseHTTPMiddleware):
+    """Increment forecaster_http_* on every request.
+
+    Uses ``request.scope['route'].path`` (FastAPI populates this after routing)
+    so metric cardinality stays bounded — never the raw URL.
+    """
+
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        t0 = time.perf_counter()
+        response = await call_next(request)
+        elapsed = time.perf_counter() - t0
+        route_obj = request.scope.get("route")
+        route = getattr(route_obj, "path", request.url.path)
+        method = request.method
+        status = str(response.status_code)
+        m.http_requests_total.labels(route=route, method=method, status=status).inc()
+        m.http_request_duration_seconds.labels(route=route, method=method).observe(elapsed)
+        return response
 
 
 def _load_settings_or_die() -> Settings:

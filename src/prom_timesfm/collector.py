@@ -14,6 +14,7 @@ Design choices:
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -27,7 +28,9 @@ from tenacity import (
     wait_exponential,
 )
 
+from prom_timesfm import metrics as m
 from prom_timesfm.config import ForecastTarget, PrometheusConfig
+from prom_timesfm.tracing import tracer
 from prom_timesfm.util.labels import filter_external_labels, sort_labels
 from prom_timesfm.util.timegrid import align_down, now_utc_seconds
 
@@ -143,19 +146,30 @@ class PromCollector:
             "end": str(end),
             "step": str(target.step),
         }
-        try:
-            data = await self._request_with_retries(params)
-        except RetryError as e:
-            self.metrics.failures_total += 1
-            self.metrics.target_failures[target.name] = (
-                self.metrics.target_failures.get(target.name, 0) + 1
-            )
-            raise CollectorError(
-                f"target {target.name!r}: query_range failed after retries: {e}"
-            ) from e
-        self.metrics.queries_total += 1
-        series = _parse_matrix(data)
-        self.metrics.series_total += len(series)
+        with tracer.start_as_current_span("collect") as span:
+            span.set_attribute("target", target.name)
+            span.set_attribute("step_seconds", target.step)
+            span.set_attribute("context_seconds", target.context)
+            t0 = time.perf_counter()
+            try:
+                data = await self._request_with_retries(params)
+            except RetryError as e:
+                self.metrics.failures_total += 1
+                self.metrics.target_failures[target.name] = (
+                    self.metrics.target_failures.get(target.name, 0) + 1
+                )
+                m.collector_query_duration_seconds.labels(target=target.name).observe(
+                    time.perf_counter() - t0
+                )
+                raise CollectorError(
+                    f"target {target.name!r}: query_range failed after retries: {e}"
+                ) from e
+            elapsed = time.perf_counter() - t0
+            m.collector_query_duration_seconds.labels(target=target.name).observe(elapsed)
+            self.metrics.queries_total += 1
+            series = _parse_matrix(data)
+            self.metrics.series_total += len(series)
+            span.set_attribute("n_series", len(series))
         return series
 
     def query_range(

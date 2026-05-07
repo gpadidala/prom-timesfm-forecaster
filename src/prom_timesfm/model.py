@@ -24,8 +24,10 @@ from typing import Any, Literal, Protocol
 
 import numpy as np
 
+from prom_timesfm import metrics as m
 from prom_timesfm.collector import Series
 from prom_timesfm.config import ModelConfig
+from prom_timesfm.tracing import tracer
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +128,7 @@ class TimesFMForecaster:
         )
         self._load_seconds = time.perf_counter() - t0
         self._model = model
+        m.model_load_seconds.set(self._load_seconds)
         logger.info(
             "loaded TimesFM 2.5 (%s) on %s in %.2fs",
             self._cfg.checkpoint,
@@ -155,10 +158,19 @@ class TimesFMForecaster:
             raise ValueError(f"horizon {horizon} out of range (1, {self._cfg.max_horizon}]")
         model = self._ensure_loaded()
 
-        inputs = [self._prepare_input(s) for s in series]
-        point, quantile = model.forecast(horizon=horizon, inputs=inputs)
-        point = np.asarray(point, dtype=np.float32)
-        quantile = np.asarray(quantile, dtype=np.float32)
+        with tracer.start_as_current_span("inference") as span:
+            span.set_attribute("n_series", len(series))
+            span.set_attribute("horizon", horizon)
+            span.set_attribute("context_max", self._cfg.max_context)
+            span.set_attribute("device", self._device)
+            t0 = time.perf_counter()
+            inputs = [self._prepare_input(s) for s in series]
+            point, quantile = model.forecast(horizon=horizon, inputs=inputs)
+            elapsed = time.perf_counter() - t0
+            m.inference_duration_seconds.labels(target="adhoc").observe(elapsed)
+            m.inference_series_total.labels(target="adhoc").inc(len(series))
+            point = np.asarray(point, dtype=np.float32)
+            quantile = np.asarray(quantile, dtype=np.float32)
 
         # Recover step from the first series (collector guarantees uniform step).
         step = self._infer_step(series[0])

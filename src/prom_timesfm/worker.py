@@ -21,10 +21,12 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from prom_timesfm import metrics as m
 from prom_timesfm.collector import CollectorError, PromCollector
 from prom_timesfm.config import ForecastTarget, Settings, load_targets
 from prom_timesfm.model import Forecaster, TimesFMForecaster
 from prom_timesfm.preprocessor import PreprocessConfig, Preprocessor
+from prom_timesfm.tracing import tracer
 from prom_timesfm.writer import PushgatewayWriter, WriterError
 
 logger = logging.getLogger(__name__)
@@ -98,53 +100,65 @@ class BatchWorker:
     async def _run_one(self, target: ForecastTarget) -> TargetRunResult:
         out = TargetRunResult(name=target.name, ok=False)
         t0 = time.perf_counter()
-        try:
-            raw = await self._collector.query_range_async(target)
-            out.n_series_in = len(raw)
-            if not raw:
-                out.error = "no series matched query"
-                logger.warning("target %s: %s", target.name, out.error)
-                return out
+        with tracer.start_as_current_span("forecast_target") as span:
+            span.set_attribute("target", target.name)
+            span.set_attribute("horizon", target.horizon)
+            try:
+                raw = await self._collector.query_range_async(target)
+                out.n_series_in = len(raw)
+                if not raw:
+                    out.error = "no series matched query"
+                    logger.warning("target %s: %s", target.name, out.error)
+                    m.inference_errors_total.labels(target=target.name, kind="no_series").inc()
+                    return out
 
-            pre = Preprocessor(
-                PreprocessConfig(
-                    step_seconds=target.step,
-                    min_context=min(256, max(target.context // target.step // 2, 64)),
+                pre = Preprocessor(
+                    PreprocessConfig(
+                        step_seconds=target.step,
+                        min_context=min(256, max(target.context // target.step // 2, 64)),
+                    )
                 )
-            )
-            cleaned, pre_report = pre.process(raw)
-            out.n_series_out = pre_report.output_series
-            if not cleaned:
-                out.error = (
-                    f"all series rejected by preprocessor "
-                    f"(too_short={pre_report.dropped_too_short}, "
-                    f"too_sparse={pre_report.dropped_too_sparse})"
-                )
-                logger.warning("target %s: %s", target.name, out.error)
-                return out
+                cleaned, pre_report = pre.process(raw)
+                out.n_series_out = pre_report.output_series
+                if not cleaned:
+                    out.error = (
+                        f"all series rejected by preprocessor "
+                        f"(too_short={pre_report.dropped_too_short}, "
+                        f"too_sparse={pre_report.dropped_too_sparse})"
+                    )
+                    logger.warning("target %s: %s", target.name, out.error)
+                    m.inference_errors_total.labels(target=target.name, kind="preprocess").inc()
+                    return out
 
-            result = self._forecaster.forecast(cleaned, horizon=target.horizon)
-            out.samples_written = self._writer.write(target.name, result)
-            out.ok = True
-            logger.info(
-                "target %s ok: in=%d out=%d samples=%d horizon=%d",
-                target.name,
-                out.n_series_in,
-                out.n_series_out,
-                out.samples_written,
-                target.horizon,
-            )
-        except CollectorError as e:
-            out.error = f"collector: {e}"
-            logger.error("target %s collector failed: %s", target.name, e)
-        except WriterError as e:
-            out.error = f"writer: {e}"
-            logger.error("target %s writer failed: %s", target.name, e)
-        except Exception as e:
-            out.error = f"unexpected: {e!r}"
-            logger.exception("target %s unexpected failure", target.name)
-        finally:
-            out.elapsed_seconds = time.perf_counter() - t0
+                result = self._forecaster.forecast(cleaned, horizon=target.horizon)
+                out.samples_written = self._writer.write(target.name, result)
+                out.ok = True
+                m.target_last_success_timestamp_seconds.labels(
+                    target=target.name
+                ).set_to_current_time()
+                m.inference_series_total.labels(target=target.name).inc(out.n_series_out)
+                logger.info(
+                    "target %s ok: in=%d out=%d samples=%d horizon=%d",
+                    target.name,
+                    out.n_series_in,
+                    out.n_series_out,
+                    out.samples_written,
+                    target.horizon,
+                )
+            except CollectorError as e:
+                out.error = f"collector: {e}"
+                logger.error("target %s collector failed: %s", target.name, e)
+                m.inference_errors_total.labels(target=target.name, kind="collector").inc()
+            except WriterError as e:
+                out.error = f"writer: {e}"
+                logger.error("target %s writer failed: %s", target.name, e)
+                m.inference_errors_total.labels(target=target.name, kind="writer").inc()
+            except Exception as e:
+                out.error = f"unexpected: {e!r}"
+                logger.exception("target %s unexpected failure", target.name)
+                m.inference_errors_total.labels(target=target.name, kind="unexpected").inc()
+            finally:
+                out.elapsed_seconds = time.perf_counter() - t0
         return out
 
 
