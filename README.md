@@ -1,31 +1,44 @@
 # prom-timesfm-forecaster
 
-Production-grade Kubernetes-native forecasting platform that pulls SRE metrics from
-Prometheus / Grafana Mimir, runs zero-shot probabilistic forecasts using
-**Google TimesFM 2.5**, and emits forecasts back as Prometheus metrics for use in
-Grafana dashboards and predictive alerts.
+Production-grade Kubernetes-native forecasting platform for predictive SRE.
+Pulls metrics from Prometheus / Grafana Mimir, runs zero-shot probabilistic
+forecasts with **Google TimesFM 2.5**, emits forecasts back as Prometheus
+metrics, and powers Grafana dashboards + predictive alerts.
 
-> **Status:** Phase 0 bootstrap. See [build phases](#build-phases) below.
+[![CI](https://github.com/gpadidala/prom-timesfm-forecaster/actions/workflows/ci.yaml/badge.svg)](https://github.com/gpadidala/prom-timesfm-forecaster/actions/workflows/ci.yaml)
+[![Helm Lint](https://github.com/gpadidala/prom-timesfm-forecaster/actions/workflows/helm-lint.yaml/badge.svg)](https://github.com/gpadidala/prom-timesfm-forecaster/actions/workflows/helm-lint.yaml)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-## Why
+## What it does
 
-Traditional alerting fires *after* a problem occurs. This platform forecasts the next
-1h–24h of every metric you care about, exposes the p10/p50/p90 envelope as Prometheus
-gauges, and lets you alert when:
+```
+Prometheus / Mimir ──PromQL──> Forecaster ──TimesFM 2.5──> Pushgateway ──> Prometheus ──> Grafana
+                                    │
+                                    └──> Predictive alerts (band breach, predicted SLO breach)
+```
 
-- the actual breaches the forecast envelope (anomaly on band)
-- the forecast itself predicts an SLO/capacity breach (predictive alerting)
+For every metric you declare in `targets.yaml`, the forecaster produces five
+new metric families with the next horizon's p10 / p50 / p90 envelope:
 
-It is the foundation of the SENTINEL AI-SRE platform's predictive layer.
+```
+<metric>_forecast{forecast_offset_s="300", ...labels}                  → mean
+<metric>_forecast_p10{forecast_offset_s="300", ...labels}              → p10
+<metric>_forecast_p50{forecast_offset_s="300", ...labels}              → p50
+<metric>_forecast_p90{forecast_offset_s="300", ...labels}              → p90
+<metric>_forecast_generated_timestamp_seconds{...labels}                → freshness
+```
+
+Alert when an actual breaches the band, or when the band itself predicts an
+SLO breach. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full data flow.
 
 ## 90-second quickstart (AKS)
 
 ```bash
-# 1. Add the Helm repo (after first release)
+# 1. Add the chart repo (after the first release)
 helm repo add prom-timesfm https://gpadidala.github.io/prom-timesfm-forecaster
 helm repo update
 
-# 2. Install with AKS values
+# 2. Install with AKS profile (AAD Workload Identity)
 helm install prom-timesfm prom-timesfm/prom-timesfm \
   --namespace forecaster --create-namespace \
   -f deploy/helm/prom-timesfm/values-aks.yaml \
@@ -33,62 +46,85 @@ helm install prom-timesfm prom-timesfm/prom-timesfm \
   --set pushgateway.url=pushgateway.observability:9091 \
   --set cloud.workloadIdentity.clientId=$AZURE_CLIENT_ID
 
-# 3. Provision the Grafana dashboards
+# 3. Provision the dashboards
 kubectl -n grafana create configmap prom-timesfm-dashboards \
   --from-file=grafana/dashboards/
+
+# 4. (Optional) configure predictive alerts in your values:
+#    observability.prometheusRule.predictive:
+#      - name: api_qps
+#        actualQuery: sum(rate(http_requests_total[5m]))
+#        offsetSeconds: 300
+#        sloThreshold: 5000
 ```
 
-See [OPERATIONS.md](OPERATIONS.md) for GKE / EKS, capacity planning, and upgrades.
+GKE and EKS have parallel `values-gke.yaml` and `values-eks.yaml` profiles
+(Workload Identity Federation and IRSA respectively). See
+[OPERATIONS.md](OPERATIONS.md).
 
-## Architecture
+## Why TimesFM 2.5
 
-```
-Prometheus/Mimir ──PromQL──> Forecaster ──TimesFM 2.5──> Pushgateway ──> Prometheus ──> Grafana
-                                                                            └──> Predictive alerts
-```
-
-Two execution paths share the same forecasting core:
-
-- **Batch worker** (Kubernetes `CronJob`): scheduled forecasts of declared targets
-- **Inference service** (`FastAPI`, KEDA-scaled): on-demand forecasts via HTTP/MCP
-
-Full details in [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Zero-shot**: no fine-tuning per metric. Drop in, get forecasts.
+- **Probabilistic**: full p10–p90 envelope, not just a point estimate.
+- **Foundation model**: trained on hundreds of billions of timepoints —
+  generalises better than per-metric ARIMA/Prophet for SRE shapes.
 
 ## Hard requirements
 
 | | |
 |---|---|
-| Model | `google/timesfm-2.5-200m-pytorch` (zero-shot, no fine-tuning) |
+| Model | `google/timesfm-2.5-200m-pytorch` (zero-shot only) |
 | Kubernetes | 1.28+ with Istio 1.22+, KEDA 2.14+ |
-| Identity | AKS: AAD Workload Identity · GKE: Workload Identity Federation · EKS: IRSA |
-| Python | 3.11+ |
+| Identity | AKS: AAD Workload Identity · GKE: WIF · EKS: IRSA |
+| Python | 3.11+ (image: chainguard distroless) |
+| Image | multi-arch amd64+arm64, cosign-signed, syft SBOM, Trivy-gated |
 
-## Build phases
+## Repository tour
 
-| Phase | Status | Description |
-|---|---|---|
-| 0  | done | Bootstrap (uv, lint/type/test config, pre-commit) |
-| 1  | todo | Core forecasting library |
-| 2  | todo | FastAPI inference service |
-| 3  | todo | Batch worker (CronJob) |
-| 4  | todo | Container build (multi-arch, baked weights, cosign-signed) |
-| 5  | todo | Helm chart (AKS profile) |
-| 6  | todo | Helm values for GKE + EKS |
-| 7  | todo | CI/CD (GitHub Actions) |
-| 8  | todo | Self-observability |
-| 9  | todo | Grafana dashboards |
-| 10 | todo | Prometheus alerting rules |
-| 11 | todo | Integration + e2e tests |
-| 12 | todo | Full documentation |
+```
+src/prom_timesfm/        # core library + service + worker
+deploy/helm/prom-timesfm/ # chart with AKS/GKE/EKS values
+grafana/dashboards/      # 3 dashboards (internals, anomalies, capacity)
+docs/runbooks/           # one per PrometheusRule alert
+docs/adr/                # architectural decisions
+.github/workflows/       # CI, build+sign, helm-lint, release, e2e-kind
+examples/                # targets.yaml flavours, MCP descriptor
+```
 
 ## Local development
 
 ```bash
-uv sync --all-extras
-uv run pytest -v
-uv run ruff check .
-uv run mypy src/
+uv sync                                    # install deps (no torch)
+uv run pytest tests/unit -v                # 131 unit tests, ~5s
+uv run pytest --cov=src/prom_timesfm       # coverage report
+uv run ruff check .                        # lint
+uv run mypy src/                           # types
+
+uv run python -m prom_timesfm version      # CLI smoke
+uv run python -m prom_timesfm worker --help
+
+# Integration tests against a real compose stack
+docker compose up -d prometheus pushgateway
+uv run pytest -m integration
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for adding new targets / extending.
+
+## SENTINEL integration
+
+The service exposes an MCP-compatible tool descriptor at `/mcp/tools` so the
+[SENTINEL](https://github.com/gpadidala/sentinel) AI-SRE platform can
+auto-discover and call `forecast_metric` as part of its reasoning loop.
+See spec §18 + [examples/mcp-tool-descriptor.json](examples/mcp-tool-descriptor.json).
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — design, data flow, capacity model
+- [OPERATIONS.md](OPERATIONS.md) — install, upgrade, rollback, capacity table
+- [CONTRIBUTING.md](CONTRIBUTING.md) — dev setup, adding targets, releases
+- [docs/runbooks/](docs/runbooks/) — alert response playbooks
+- [docs/adr/](docs/adr/) — architectural decisions (TimesFM 2.5, Pushgateway, AAD)
+- [CLAUDE.md](CLAUDE.md) — conventions for Claude Code sessions
 
 ## License
 

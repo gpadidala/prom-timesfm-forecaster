@@ -1,0 +1,98 @@
+{
+  "$schema": "https://modelcontextprotocol.io/schema/2025-10-tool.json",
+  "name": "forecast_metric",
+  "description": "Forecast a Prometheus metric using Google TimesFM 2.5. Returns p10/p50/p90 envelope per series for the next horizon_steps. Use to predict capacity headroom, predict SLO breaches, or detect anomalies on the forecast band.",
+  "endpoint": {
+    "url": "http://prom-timesfm.forecaster:8080/v1/forecast",
+    "method": "POST",
+    "transport": "http"
+  },
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["promql"],
+    "properties": {
+      "promql": {
+        "type": "string",
+        "description": "PromQL expression. Counters MUST be wrapped in rate() / irate() / increase().",
+        "minLength": 1,
+        "examples": [
+          "rate(http_requests_total{service=\"api\"}[5m])",
+          "sum by (cluster) (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes))"
+        ]
+      },
+      "by": {
+        "type": "array",
+        "items": {"type": "string"},
+        "default": []
+      },
+      "context_seconds": {
+        "type": "integer",
+        "minimum": 300,
+        "maximum": 2592000,
+        "default": 86400
+      },
+      "step_seconds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3600,
+        "default": 60
+      },
+      "horizon_steps": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2048,
+        "default": 60,
+        "description": "Total horizon = horizon_steps × step_seconds."
+      },
+      "quantiles": {
+        "type": "array",
+        "items": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+        "default": [0.1, 0.5, 0.9]
+      }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["generated_at", "horizon_steps", "step_seconds", "series"],
+    "properties": {
+      "generated_at": {"type": "string", "format": "date-time"},
+      "horizon_steps": {"type": "integer"},
+      "step_seconds": {"type": "integer"},
+      "series": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["labels", "point", "p10", "p50", "p90"],
+          "properties": {
+            "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+            "point": {"type": "array", "items": {"type": "number"}},
+            "p10": {"type": "array", "items": {"type": "number"}},
+            "p50": {"type": "array", "items": {"type": "number"}},
+            "p90": {"type": "array", "items": {"type": "number"}}
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "Predict next hour of API request rate",
+      "input": {
+        "promql": "sum by (service) (rate(http_requests_total{service=\"api\"}[5m]))",
+        "context_seconds": 86400,
+        "step_seconds": 60,
+        "horizon_steps": 60
+      }
+    },
+    {
+      "name": "Predict 4h ahead of pod memory for capacity planning",
+      "input": {
+        "promql": "sum by (namespace, pod) (container_memory_working_set_bytes{container!=\"\"})",
+        "context_seconds": 86400,
+        "step_seconds": 60,
+        "horizon_steps": 240
+      }
+    }
+  ]
+}

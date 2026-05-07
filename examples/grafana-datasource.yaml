@@ -1,0 +1,43 @@
+# Grafana datasource provisioning. Drop into /etc/grafana/provisioning/datasources/.
+#
+# The forecaster does not provide its own datasource — actuals AND forecasts
+# both live in Prometheus. Point Grafana at the same Prometheus that scrapes
+# the Pushgateway and you get full coverage.
+
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus
+    access: proxy
+    url: http://prometheus.monitoring:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 15s
+      # Mimir / Cortex multi-tenancy — uncomment if applicable.
+      # httpHeaderName1: 'X-Scope-OrgID'
+      # secureJsonData:
+      #   httpHeaderValue1: 'team-sre'
+
+  # Optional: Tempo for trace correlation
+  - name: Tempo
+    type: tempo
+    uid: tempo
+    access: proxy
+    url: http://tempo.observability:3200
+    editable: false
+
+  # Optional: Loki for the structured JSON logs the forecaster emits
+  - name: Loki
+    type: loki
+    uid: loki
+    access: proxy
+    url: http://loki.observability:3100
+    editable: false
+    jsonData:
+      derivedFields:
+        - matcherRegex: '"trace_id":"(\w+)"'
+          name: TraceID
+          url: '$${__value.raw}'
+          datasourceUid: tempo
