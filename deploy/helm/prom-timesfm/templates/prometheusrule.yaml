@@ -1,7 +1,8 @@
 {{- /*
-PrometheusRule per spec §15. Rule expressions are intentionally generic — the
-caller can override per-target via values.observability.prometheusRule.extra.
-Phase 10 will refine these once the predictive-alert UX lands.
+PrometheusRule per spec §15. Two rule groups:
+  forecaster.health    — internal health (always enabled)
+  forecaster.predictive — per-target band-breach + predicted-SLO-breach,
+                         driven by .Values.observability.prometheusRule.predictive
 */ -}}
 {{- if .Values.observability.prometheusRule.enabled -}}
 apiVersion: monitoring.coreos.com/v1
@@ -58,4 +59,48 @@ spec:
             summary: "Forecaster pod approaching memory limit"
             description: "{{ "{{ $labels.pod }}" }} working set > 85% of limit for 10m."
             runbook_url: https://github.com/gpadidala/prom-timesfm-forecaster/blob/main/docs/runbooks/pod-oom.md
+{{- with .Values.observability.prometheusRule.predictive }}
+    - name: forecaster.predictive
+      rules:
+        {{- range . }}
+        - alert: MetricAnomaly_{{ .name }}
+          expr: |
+            ({{ .actualQuery }})
+              > on() group_left max by () ({{ .name }}_forecast_p90{forecast_offset_s="{{ .offsetSeconds }}"})
+            or
+            ({{ .actualQuery }})
+              < on() group_left min by () ({{ .name }}_forecast_p10{forecast_offset_s="{{ .offsetSeconds }}"})
+          for: 10m
+          labels:
+            severity: {{ .severity | default "warning" }}
+            component: forecaster
+            target: {{ .name | quote }}
+          annotations:
+            summary: "{{ .name }} actual is outside the forecast envelope (+{{ .offsetSeconds }}s)"
+            description: |
+              The observed value of {{ .name }} has fallen outside the
+              p10-p90 envelope predicted {{ .offsetSeconds }} seconds ago.
+              This usually indicates a regime change or upstream incident.
+            runbook_url: https://github.com/gpadidala/prom-timesfm-forecaster/blob/main/docs/runbooks/forecast-stale.md
+        {{- if .sloThreshold }}
+        - alert: PredictedSLOBreach_{{ .name }}
+          expr: |
+            max by () ({{ .name }}_forecast_p50{forecast_offset_s="{{ .offsetSeconds }}"})
+              > {{ .sloThreshold }}
+          for: 5m
+          labels:
+            severity: critical
+            component: forecaster
+            target: {{ .name | quote }}
+          annotations:
+            summary: "{{ .name }} predicted to breach SLO {{ .sloThreshold }} in {{ .offsetSeconds }}s"
+            description: |
+              The TimesFM p50 forecast for {{ .name }} at horizon
+              {{ .offsetSeconds }}s exceeds the SLO threshold
+              ({{ .sloThreshold }}). Capacity / mitigation should be
+              prepared now, before the breach materialises.
+            runbook_url: https://github.com/gpadidala/prom-timesfm-forecaster/blob/main/docs/runbooks/forecast-stale.md
+        {{- end }}
+        {{- end }}
+{{- end }}
 {{- end -}}

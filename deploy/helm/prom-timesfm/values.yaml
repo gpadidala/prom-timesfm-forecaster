@@ -168,6 +168,18 @@ observability:
     rules:
       forecasterStaleSeconds: 900
       highErrorRate: 0.1
+    # Per-target predictive alerts. Each entry generates a MetricAnomaly
+    # (actual outside p10-p90 envelope) and an optional PredictedSLOBreach
+    # (forecast p50 at horizon > sloThreshold). Leave empty to opt out.
+    #
+    # Example:
+    #   predictive:
+    #     - name: api_qps
+    #       actualQuery: sum(rate(http_requests_total{service="api"}[5m]))
+    #       offsetSeconds: 300
+    #       sloThreshold: 5000
+    #       severity: warning
+    predictive: []
   tracing:
     enabled: true
     otlpEndpoint: tempo.observability:4317
