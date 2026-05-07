@@ -1,0 +1,63 @@
+# GKE-specific overrides.
+#
+# Auth: Workload Identity Federation. The Kubernetes ServiceAccount is bound
+# to a Google Service Account via the iam.gke.io/gcp-service-account
+# annotation, and the GSA holds the IAM permissions to call Cloud Monitoring /
+# Managed Prometheus.
+#
+# Required overrides at install time:
+#   --set cloud.workloadIdentity.serviceAccountAnnotations."iam\.gke\.io/gcp-service-account"=$GSA_EMAIL
+#   --set prometheus.url=https://monitoring.googleapis.com/v1/projects/$PROJECT_ID/location/global/prometheus
+#   --set pushgateway.url=pushgateway.observability:9091
+
+cloud:
+  provider: gke
+  workloadIdentity:
+    enabled: true
+    # Per-cluster GSA email injected via --set or a SecretsManager wrapper.
+    serviceAccountAnnotations: {}
+    # iam.gke.io/gcp-service-account: prom-timesfm@<project>.iam.gserviceaccount.com
+
+# GKE auto-sized nodes — Standard cluster default. Adjust for Autopilot.
+worker:
+  resources:
+    requests:
+      cpu: "2"
+      memory: "8Gi"
+    limits:
+      cpu: "4"
+      memory: "16Gi"
+  nodeSelector:
+    cloud.google.com/gke-nodepool: default-pool
+  # Spot pool tolerations are environment-specific; left empty.
+
+service:
+  resources:
+    requests:
+      cpu: "1"
+      memory: "6Gi"
+    limits:
+      cpu: "2"
+      memory: "12Gi"
+
+prometheus:
+  # Google Managed Prometheus uses the X-Goog-Project-Id header (similar to
+  # X-Scope-OrgID for Mimir). The frontend tooling injects auth via the bound
+  # GSA; the chart just labels requests with the project.
+  tenant:
+    header: X-Goog-Project-Id
+
+# Istio is supported on GKE via Anthos Service Mesh (ASM). For OSS Istio
+# installations the manifests are identical.
+istio:
+  enabled: true
+  mtls: STRICT
+
+observability:
+  tracing:
+    # Cloud Trace via the OTel collector exporter.
+    otlpEndpoint: opentelemetry-collector.observability:4317
+  pyroscope:
+    # In a Grafana Cloud Pyroscope context, replace with the cloud endpoint
+    # and add a remote-write secret via cloud.workloadIdentity or env.
+    serverAddress: pyroscope.observability:4040

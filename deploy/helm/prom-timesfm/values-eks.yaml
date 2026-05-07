@@ -1,0 +1,64 @@
+# EKS-specific overrides.
+#
+# Auth: IRSA (IAM Roles for Service Accounts). The KSA is annotated with an
+# IAM Role ARN; the EKS pod identity webhook injects AWS credentials via the
+# AWS_ROLE_ARN / AWS_WEB_IDENTITY_TOKEN_FILE environment.
+#
+# Required overrides at install time:
+#   --set cloud.workloadIdentity.serviceAccountAnnotations."eks\.amazonaws\.com/role-arn"=$ROLE_ARN
+#   --set prometheus.url=https://aps-workspaces.${REGION}.amazonaws.com/workspaces/${WORKSPACE_ID}
+#   --set pushgateway.url=pushgateway.observability:9091
+
+cloud:
+  provider: eks
+  workloadIdentity:
+    enabled: true
+    serviceAccountAnnotations: {}
+    # eks.amazonaws.com/role-arn: arn:aws:iam::<account>:role/prom-timesfm
+
+# EKS-typical sizing — c5/m5 generation. Bump memory for large series fan-out.
+worker:
+  resources:
+    requests:
+      cpu: "2"
+      memory: "8Gi"
+    limits:
+      cpu: "4"
+      memory: "16Gi"
+  nodeSelector:
+    eks.amazonaws.com/capacityType: ON_DEMAND
+  tolerations:
+    - key: eks.amazonaws.com/capacityType
+      operator: Equal
+      value: SPOT
+      effect: NoSchedule
+
+service:
+  resources:
+    requests:
+      cpu: "1"
+      memory: "6Gi"
+    limits:
+      cpu: "2"
+      memory: "12Gi"
+  # Use the AWS Load Balancer Controller for in-VPC NLB if exposing the service
+  # outside the cluster (rare — usually mesh-internal).
+  # Leave podAnnotations to defaults; LBC is opt-in via a separate Ingress.
+
+prometheus:
+  # Amazon Managed Prometheus (AMP). SigV4 auth via the IRSA-bound role; we
+  # pass through to the AMP query endpoint and the role grants
+  # aps:QueryMetrics. No tenant header required.
+  tenant:
+    header: ""
+
+istio:
+  enabled: true
+  mtls: STRICT
+
+observability:
+  tracing:
+    # OTel collector → AWS X-Ray or Tempo, depending on backend.
+    otlpEndpoint: opentelemetry-collector.observability:4317
+  pyroscope:
+    serverAddress: pyroscope.observability:4040
