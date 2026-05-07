@@ -1,0 +1,56 @@
+# Local integration stack: Prometheus, Pushgateway, Grafana, the forecaster.
+#
+# Used by the integration test suite (`uv run pytest -m integration`) and for
+# manual smoke checks. NOT a production manifest.
+#
+#   docker compose up -d
+#   curl http://localhost:9091/metrics | grep _forecast    # after one worker run
+#   open http://localhost:3000                             # admin/admin
+
+version: "3.9"
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.0.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-remote-write-receiver
+      - --enable-feature=native-histograms
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./tests/integration/fixtures/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  pushgateway:
+    image: prom/pushgateway:v1.10.0
+    ports:
+      - "9091:9091"
+
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+
+  # The forecaster itself — built from the local Dockerfile with model
+  # baking disabled (use a recorded fixture in integration tests).
+  forecaster:
+    build:
+      context: .
+      args:
+        BAKE_MODEL: "false"
+    environment:
+      PROM_TIMESFM_PROMETHEUS__URL: http://prometheus:9090
+      PROM_TIMESFM_PUSHGATEWAY__URL: pushgateway:9091
+      PROM_TIMESFM_LOG_LEVEL: INFO
+    depends_on:
+      - prometheus
+      - pushgateway
+    ports:
+      - "8080:8080"

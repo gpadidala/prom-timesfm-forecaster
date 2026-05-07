@@ -1,0 +1,17 @@
+# Minimal Prometheus config for the integration stack.
+# Scrapes the forecaster + the Pushgateway so the round-trip works.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: forecaster
+    static_configs:
+      - targets: [forecaster:8080]
+    metrics_path: /metrics
+
+  - job_name: pushgateway
+    honor_labels: true
+    static_configs:
+      - targets: [pushgateway:9091]
