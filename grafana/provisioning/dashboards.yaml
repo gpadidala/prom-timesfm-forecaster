@@ -1,0 +1,13 @@
+apiVersion: 1
+providers:
+  - name: prom-timesfm
+    orgId: 1
+    folder: Forecasting
+    folderUid: prom-timesfm
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

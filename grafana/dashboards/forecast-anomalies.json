@@ -1,0 +1,109 @@
+{
+  "annotations": {"list": []},
+  "description": "Actual vs forecast envelope (p10/p50/p90) for declared targets. Anomaly = actual outside band.",
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "type": "row",
+      "title": "${target}: actual vs forecast envelope",
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 0},
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Actual vs forecast (p10–p90 band)",
+      "gridPos": {"h": 12, "w": 24, "x": 0, "y": 1},
+      "targets": [
+        {
+          "expr": "${actual_query}",
+          "refId": "ACTUAL",
+          "legendFormat": "actual",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"}
+        },
+        {
+          "expr": "max by () (${target}_forecast{forecast_offset_s=\"${horizon_s}\"})",
+          "refId": "P50",
+          "legendFormat": "forecast (p50)",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"}
+        },
+        {
+          "expr": "max by () (${target}_forecast_p10{forecast_offset_s=\"${horizon_s}\"})",
+          "refId": "P10",
+          "legendFormat": "p10",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"}
+        },
+        {
+          "expr": "max by () (${target}_forecast_p90{forecast_offset_s=\"${horizon_s}\"})",
+          "refId": "P90",
+          "legendFormat": "p90",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"}
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillBelowTo": "p10",
+            "fillOpacity": 15,
+            "lineWidth": 1
+          }
+        },
+        "overrides": [
+          {"matcher": {"id": "byName", "options": "actual"}, "properties": [{"id": "custom.lineWidth", "value": 2}]},
+          {"matcher": {"id": "byName", "options": "p10"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#888"}}]},
+          {"matcher": {"id": "byName", "options": "p90"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "#888"}}]}
+        ]
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Anomaly status (now)",
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 13},
+      "targets": [
+        {
+          "expr": "(${actual_query}) > ignoring(forecast_offset_s) max by () (${target}_forecast_p90{forecast_offset_s=\"${horizon_s}\"})",
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "${datasource}"},
+          "instant": true
+        }
+      ],
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{"type": "value", "options": {"0": {"text": "OK", "color": "green"}, "1": {"text": "BREACH (actual > p90)", "color": "red"}}}]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Forecast freshness",
+      "gridPos": {"h": 4, "w": 6, "x": 6, "y": 13},
+      "targets": [{"expr": "time() - max by () (${target}_forecast_generated_timestamp_seconds)", "refId": "A", "datasource": {"type": "prometheus", "uid": "${datasource}"}}],
+      "fieldConfig": {"defaults": {"unit": "s", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 600}, {"color": "red", "value": 900}]}}, "overrides": []}
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["forecasting", "anomaly"],
+  "templating": {
+    "list": [
+      {"name": "datasource", "type": "datasource", "query": "prometheus", "current": {"selected": true, "text": "Prometheus", "value": "prometheus"}, "hide": 0},
+      {"name": "target", "type": "textbox", "current": {"text": "api_qps", "value": "api_qps"}, "label": "Forecast target name (Prometheus metric prefix)"},
+      {"name": "horizon_s", "type": "textbox", "current": {"text": "300", "value": "300"}, "label": "Forecast offset (seconds ahead) — must match a forecast_offset_s sample"},
+      {"name": "actual_query", "type": "textbox", "current": {"text": "rate(http_requests_total[5m])", "value": "rate(http_requests_total[5m])"}, "label": "PromQL for the actual time series"}
+    ]
+  },
+  "time": {"from": "now-3h", "to": "now+1h"},
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Forecast — Anomalies (actual vs envelope)",
+  "uid": "forecast-anomalies",
+  "version": 1,
+  "weekStart": ""
+}

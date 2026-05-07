@@ -1,0 +1,102 @@
+{
+  "annotations": {"list": []},
+  "description": "Self-observability for the prom-timesfm-forecaster (RED + USE on forecaster_* metrics).",
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Model load (s)",
+      "gridPos": {"h": 4, "w": 4, "x": 0, "y": 0},
+      "targets": [{"expr": "forecaster_model_load_seconds", "refId": "A", "datasource": {"type": "prometheus", "uid": "${datasource}"}}],
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "value"},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}
+    },
+    {
+      "type": "stat",
+      "title": "Targets active (1h)",
+      "gridPos": {"h": 4, "w": 4, "x": 4, "y": 0},
+      "targets": [{"expr": "count(time() - forecaster_target_last_success_timestamp_seconds < 3600)", "refId": "A", "datasource": {"type": "prometheus", "uid": "${datasource}"}}],
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}}
+    },
+    {
+      "type": "stat",
+      "title": "Inference errors (10m)",
+      "gridPos": {"h": 4, "w": 4, "x": 8, "y": 0},
+      "targets": [{"expr": "sum(rate(forecaster_inference_errors_total[10m]))", "refId": "A", "datasource": {"type": "prometheus", "uid": "${datasource}"}}],
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+      "fieldConfig": {"defaults": {"thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 0.01}, {"color": "red", "value": 0.1}]}}, "overrides": []}
+    },
+    {
+      "type": "stat",
+      "title": "Push success (1h)",
+      "gridPos": {"h": 4, "w": 4, "x": 12, "y": 0},
+      "targets": [{"expr": "sum(rate(forecaster_pushgateway_pushes_total{status=\"ok\"}[1h])) / sum(rate(forecaster_pushgateway_pushes_total[1h]))", "refId": "A", "datasource": {"type": "prometheus", "uid": "${datasource}"}}],
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}, "overrides": []}
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP RPS by route",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+      "targets": [{"expr": "sum by (route) (rate(forecaster_http_requests_total[5m]))", "refId": "A", "legendFormat": "{{route}}", "datasource": {"type": "prometheus", "uid": "${datasource}"}}],
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []}
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP p99 latency by route",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
+      "targets": [{"expr": "histogram_quantile(0.99, sum by (route, le) (rate(forecaster_http_request_duration_seconds_bucket[5m])))", "refId": "A", "legendFormat": "p99 {{route}}", "datasource": {"type": "prometheus", "uid": "${datasource}"}}],
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}
+    },
+    {
+      "type": "timeseries",
+      "title": "Inference duration (p50 / p95 / p99) by target",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 12},
+      "targets": [
+        {"expr": "histogram_quantile(0.50, sum by (target, le) (rate(forecaster_inference_duration_seconds_bucket[10m])))", "refId": "A", "legendFormat": "p50 {{target}}", "datasource": {"type": "prometheus", "uid": "${datasource}"}},
+        {"expr": "histogram_quantile(0.95, sum by (target, le) (rate(forecaster_inference_duration_seconds_bucket[10m])))", "refId": "B", "legendFormat": "p95 {{target}}", "datasource": {"type": "prometheus", "uid": "${datasource}"}},
+        {"expr": "histogram_quantile(0.99, sum by (target, le) (rate(forecaster_inference_duration_seconds_bucket[10m])))", "refId": "C", "legendFormat": "p99 {{target}}", "datasource": {"type": "prometheus", "uid": "${datasource}"}}
+      ],
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}
+    },
+    {
+      "type": "timeseries",
+      "title": "Collector query duration (p99) by target",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 12},
+      "targets": [{"expr": "histogram_quantile(0.99, sum by (target, le) (rate(forecaster_collector_query_duration_seconds_bucket[10m])))", "refId": "A", "legendFormat": "{{target}}", "datasource": {"type": "prometheus", "uid": "${datasource}"}}],
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}
+    },
+    {
+      "type": "table",
+      "title": "Stale targets (no successful push for >15m)",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 20},
+      "targets": [{"expr": "time() - forecaster_target_last_success_timestamp_seconds > 900", "refId": "A", "instant": true, "format": "table", "datasource": {"type": "prometheus", "uid": "${datasource}"}}],
+      "fieldConfig": {"defaults": {"unit": "s", "custom": {"align": "left"}}, "overrides": []}
+    },
+    {
+      "type": "timeseries",
+      "title": "Inference errors by kind",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 20},
+      "targets": [{"expr": "sum by (target, kind) (rate(forecaster_inference_errors_total[5m]))", "refId": "A", "legendFormat": "{{target}}/{{kind}}", "datasource": {"type": "prometheus", "uid": "${datasource}"}}]
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["forecasting", "internals", "red"],
+  "templating": {
+    "list": [
+      {"name": "datasource", "type": "datasource", "query": "prometheus", "current": {"selected": true, "text": "Prometheus", "value": "prometheus"}, "hide": 0}
+    ]
+  },
+  "time": {"from": "now-6h", "to": "now"},
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Forecaster — Internals (RED + USE)",
+  "uid": "forecaster-internals",
+  "version": 1,
+  "weekStart": ""
+}

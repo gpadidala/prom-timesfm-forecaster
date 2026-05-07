@@ -1,0 +1,82 @@
+{
+  "annotations": {"list": []},
+  "description": "Capacity-planning view: current utilisation alongside forecast p50/p90 to surface predicted SLO/capacity breaches.",
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Predicted breach in next ${horizon_s}s",
+      "gridPos": {"h": 4, "w": 8, "x": 0, "y": 0},
+      "targets": [
+        {
+          "expr": "max by () (${target}_forecast_p50{forecast_offset_s=\"${horizon_s}\"}) > ${slo_threshold}",
+          "refId": "A",
+          "instant": true,
+          "datasource": {"type": "prometheus", "uid": "${datasource}"}
+        }
+      ],
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background"},
+      "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"0": {"text": "WITHIN SLO", "color": "green"}, "1": {"text": "PREDICTED BREACH", "color": "red"}}}]}, "overrides": []}
+    },
+    {
+      "type": "stat",
+      "title": "Forecast p50 at horizon",
+      "gridPos": {"h": 4, "w": 8, "x": 8, "y": 0},
+      "targets": [{"expr": "max by () (${target}_forecast_p50{forecast_offset_s=\"${horizon_s}\"})", "refId": "A", "instant": true, "datasource": {"type": "prometheus", "uid": "${datasource}"}}]
+    },
+    {
+      "type": "stat",
+      "title": "Forecast p90 at horizon",
+      "gridPos": {"h": 4, "w": 8, "x": 16, "y": 0},
+      "targets": [{"expr": "max by () (${target}_forecast_p90{forecast_offset_s=\"${horizon_s}\"})", "refId": "A", "instant": true, "datasource": {"type": "prometheus", "uid": "${datasource}"}}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Actual + forecast p50 / p90 envelope",
+      "gridPos": {"h": 12, "w": 24, "x": 0, "y": 4},
+      "targets": [
+        {"expr": "${actual_query}", "refId": "ACT", "legendFormat": "actual", "datasource": {"type": "prometheus", "uid": "${datasource}"}},
+        {"expr": "max by (forecast_offset_s) (${target}_forecast_p50)", "refId": "P50", "legendFormat": "p50 +{{forecast_offset_s}}s", "datasource": {"type": "prometheus", "uid": "${datasource}"}},
+        {"expr": "max by (forecast_offset_s) (${target}_forecast_p90)", "refId": "P90", "legendFormat": "p90 +{{forecast_offset_s}}s", "datasource": {"type": "prometheus", "uid": "${datasource}"}}
+      ],
+      "fieldConfig": {
+        "defaults": {"custom": {"fillOpacity": 5, "lineWidth": 1}},
+        "overrides": [{"matcher": {"id": "byName", "options": "actual"}, "properties": [{"id": "custom.lineWidth", "value": 3}]}]
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Forecast trajectory (every offset)",
+      "description": "How the p50 and p90 evolve over the forecast horizon. Useful for capacity planning.",
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 16},
+      "targets": [
+        {"expr": "max by (forecast_offset_s) (${target}_forecast_p50)", "refId": "P50", "legendFormat": "p50 @ +{{forecast_offset_s}}s", "datasource": {"type": "prometheus", "uid": "${datasource}"}, "instant": true, "format": "time_series"},
+        {"expr": "max by (forecast_offset_s) (${target}_forecast_p90)", "refId": "P90", "legendFormat": "p90 @ +{{forecast_offset_s}}s", "datasource": {"type": "prometheus", "uid": "${datasource}"}, "instant": true, "format": "time_series"}
+      ]
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["forecasting", "capacity"],
+  "templating": {
+    "list": [
+      {"name": "datasource", "type": "datasource", "query": "prometheus", "current": {"selected": true, "text": "Prometheus", "value": "prometheus"}},
+      {"name": "target", "type": "textbox", "current": {"text": "pod_memory_working_set_bytes", "value": "pod_memory_working_set_bytes"}, "label": "Forecast target metric prefix"},
+      {"name": "horizon_s", "type": "textbox", "current": {"text": "3600", "value": "3600"}, "label": "Capacity horizon (seconds ahead)"},
+      {"name": "actual_query", "type": "textbox", "current": {"text": "sum(container_memory_working_set_bytes)", "value": "sum(container_memory_working_set_bytes)"}, "label": "PromQL for the actual"},
+      {"name": "slo_threshold", "type": "textbox", "current": {"text": "0.85", "value": "0.85"}, "label": "Predicted-breach threshold (units of the metric)"}
+    ]
+  },
+  "time": {"from": "now-6h", "to": "now+4h"},
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Forecast — Capacity Planning",
+  "uid": "capacity-forecast",
+  "version": 1,
+  "weekStart": ""
+}
